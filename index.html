@@ -1919,7 +1919,8 @@
       }
 
       function spawnZoneHazard() {
-        const topY = camY - 120;
+       const lead = Math.max(0, -cat.vy) * 1.2;
+        const topY = Math.min(camY - 120, cat.y - lead);
         const fromLeft = activeRng() < 0.5;
         const sx = fromLeft ? -laneHalf - 36 : laneHalf + 36;
         const dir = fromLeft ? 1 : -1;
