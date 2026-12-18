@@ -892,10 +892,13 @@
   </footer>
 
   <!-- Phase 1: Safe storage & mulberry32 PRNG (relative path, zero /public dependency) -->
-  <script src="./src/storage.js"></script>
+  <script src="./src/storage.js?v=3"></script>
   <script>
     (() => {
       "use strict";
+            if (!CanvasRenderingContext2D.prototype.roundRect) {
+        CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, h) { this.rect(x, y, w, h); };
+      }
 
       /* =====================================================================
          1. CONSTANTS, ROSTER (10 Avatars, Lv.1-5) & BOOSTER TIERS
@@ -968,7 +971,8 @@
       let activeRng = Math.random;
       let currentSeedLabel = "RANDOM";
 
-      const rand = (a, b) => a + activeRng() * (b - a);
+      const rand  = (a, b) => a + Math.random() * (b - a);  // cosmetic only
+      const srand = (a, b) => a + activeRng() * (b - a);    // gameplay, seeded
       const getAvatar = (id) => AVATARS.find((a) => a.id === id) || AVATARS[0];
       const getAvatarLvl = (id) => clamp(save.avatarLevels[id] || 1, 1, 5);
       const getUpgCost = (av, lvl) => Math.round(av.upgBase * Math.pow(2.1, lvl - 1));
@@ -1602,10 +1606,14 @@
         texts.push({ x, y, vy: -64, text, color, scale, life: 0.85, maxLife: 0.85 });
       }
 
-      function bankRunCoins() {
+           function bankRunCoins() {
         if (runCoinsBanked) return;
         const e = Math.floor(runCoins);
-        if (e > 0) { save.coins += e; Store.flush(); }
+        if (e > 0) save.coins += e;
+        const a = Math.floor(maxAltThisRun);
+        if (a > save.bestAlt) save.bestAlt = a;
+        if (Math.floor(score) > save.bestScore) save.bestScore = Math.floor(score);
+        Store.flush();
         runCoinsBanked = true;
         syncCoinsUI();
       }
@@ -1772,10 +1780,12 @@
       }
 
       function finishGame() {
-        state = "gameover"; bankRunCoins();
+        state = "gameover";
+const prevBestAlt = save.bestAlt;
+bankRunCoins();
         const finalAlt = Math.floor(maxAltThisRun);
         let isNew = false;
-        if (finalAlt > save.bestAlt) { save.bestAlt = finalAlt; isNew = true; }
+        if (finalAlt > prevBestAlt) isNew = true;
         if (Math.floor(score) > save.bestScore) save.bestScore = Math.floor(score);
         Store.flush();
         const av = getAvatar(save.selectedAvatar);
@@ -1821,12 +1831,13 @@
         if (Math.abs(e.clientX - pointerDrag.startX) > 10) pointerDrag.moved = true;
         pointerDrag.targetX = clamp(e.clientX - W * 0.5, -laneHalf + 28, laneHalf - 28);
       });
-      window.addEventListener("pointerup", () => {
+            window.addEventListener("pointerup", () => {
         if (pointerDrag.active && !pointerDrag.moved && state === "playing") {
-          tapSide *= -1; nudge(tapSide);
+          nudge(pointerDrag.startX < W * 0.5 ? -1 : 1);
         }
         pointerDrag.active = false;
       });
+      window.addEventListener("pointercancel", () => { pointerDrag.active = false; });
 
       window.addEventListener("keydown", (e) => {
         if (e.code === "ArrowLeft" || e.code === "KeyA") { e.preventDefault(); keys.left = true; tapCount++; }
@@ -1849,6 +1860,12 @@
       window.addEventListener("keyup", (e) => {
         if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
         if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+      });
+
+            function releaseInputs() { keys.left = false; keys.right = false; pointerDrag.active = false; }
+      window.addEventListener("blur", () => { releaseInputs(); if (state === "playing") togglePause(); });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) { releaseInputs(); if (state === "playing") togglePause(); }
       });
 
       function togglePause() {
@@ -1958,7 +1975,7 @@
           shootingTimer -= dt;
           if (shootingTimer <= 0) {
             shootingTimer = rand(1.8, 4.4);
-            shooting.push({ x: rand(0.1, 0.9), y: rand(0.05, 0.4), vx: rand(0.28, 0.45) * (activeRng() < 0.5 ? 1 : -1), vy: rand(0.12, 0.25), life: 0.65, maxLife: 0.65 });
+            shooting.push({ x: rand(0.1, 0.9), y: rand(0.05, 0.4), vx: rand(0.28, 0.45) * (Math.random() < 0.5 ? 1 : -1), vy: rand(0.12, 0.25), life: 0.65, maxLife: 0.65 });
           }
         }
         for (let i = shooting.length - 1; i >= 0; i--) {
@@ -2620,11 +2637,11 @@
       ===================================================================== */
       syncSoundIcons(); syncPerfUI(); resetWorld(false);
       let lastTs = performance.now();
-      function frame(now) {
+            function frame(now) {
+        requestAnimationFrame(frame);
         const dt = Math.min((now - lastTs) / 1000, 0.05);
         lastTs = now;
-        update(dt); render();
-        requestAnimationFrame(frame);
+        try { update(dt); render(); } catch (err) { console.error(err); }
       }
       requestAnimationFrame(frame);
     })();
